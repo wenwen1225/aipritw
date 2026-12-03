@@ -322,7 +322,7 @@
         <button class="sign-btn active" data-sign="false">一般版本</button>
         <button class="sign-btn sign" data-sign="true">✍️ 簽卡</button>
       </div>
-      <div class="tip">星等會依卡號自動判定：001–019 四星、020–040 三星、041–056 二星。簽卡不綁定編號，需要時先點「✍️ 簽卡」再點卡號；記錄後會自動切回一般版本。</div>
+      <div class="tip"><span id="starRuleTip"></span>簽卡不綁定編號，需要時先點「✍️ 簽卡」再點卡號；記錄後會自動切回一般版本。</div>
     </section>
 
     <section class="panel">
@@ -468,12 +468,14 @@
   const $ = s => document.querySelector(s);
   const $$ = s => [...document.querySelectorAll(s)];
   const pad = n => String(n).padStart(3,'0');
-  const rarityForCard = card => { const n=Number(card); return n<=19 ? 'four' : n<=40 ? 'three' : 'two'; };
+  const STAR_RULES = {'1:5':{fourEnd:20,extra:[]},'1:6':{fourEnd:20,extra:[53,54,55]},'2:1':{fourEnd:21,extra:[56]}};
+  const starRule = c => STAR_RULES[String(c?.season)+':'+String(c?.wave)] || {fourEnd:19,extra:[]};
+  const rarityForCard = (card,c=category) => { const n=Number(card), rule=starRule(c); return n<=rule.fourEnd || rule.extra.includes(n) ? 'four' : n<=40 ? 'three' : 'two'; };
   const rarityLabel = r => r === 'four' ? '★★★★ 四星' : r === 'three' ? '★★★ 三星' : '★★ 二星';
   const rarityBadge = r => r === 'four' ? '4★' : r === 'three' ? '3★' : '2★';
   const rarityEmoji = r => r === 'four' ? '⭐' : '';
   const laneLabel = l => l === 'left' ? '左' : '右';
-  const FRONTEND_VERSION = '2.1.4';
+  const FRONTEND_VERSION = '2.1.5';
   const EXPECTED_BACKEND_SCHEMA = 8;
   const STORE_HISTORY = 'cardDropTracker.history.v1';
   const STORE_DRAFT = 'cardDropTracker.draft.v1';
@@ -650,7 +652,7 @@
     $('#playLocationInput').value=playLocation;
     draftRevision=String(remote.revision);draftReady=true;draftConflict=false;draftDirty=false;
     save(STORE_DRAFT,{...draftPayload(),cloudRevision:draftRevision});
-    renderCurrent();draftStatus('✓ 已載入雲端草稿（'+records.length+' 張）');
+    renderCards();renderCurrent();draftStatus('✓ 已載入雲端草稿（'+records.length+' 張）');
   }
   async function loadDraftFromCloud(){
     if(cloudBusy||draftSaving){toast('請稍後再試');return;}
@@ -787,6 +789,9 @@
 
   function renderCards(){
     const grid=$('#cardsGrid'); grid.innerHTML='';
+    const rule=starRule(category);
+    const ranges=kind=>{const groups=[];for(let n=1;n<=56;n++){if(rarityForCard(n)!==kind)continue;const last=groups[groups.length-1];if(last&&last[1]===n-1)last[1]=n;else groups.push([n,n]);}return groups.map(([a,b])=>a===b?pad(a):pad(a)+'–'+pad(b)).join('、');};
+    $('#starRuleTip').textContent='星等依季別、彈別及卡號自動判定：'+ranges('four')+' 四星、'+ranges('three')+' 三星、'+ranges('two')+' 二星。';
     for(let i=1;i<=56;i++){
       const id=pad(i); const r=rarityForCard(id);
       const b=document.createElement('button');
@@ -855,7 +860,7 @@
     lane=next; $('#leftLane').classList.toggle('active',lane==='left'); $('#rightLane').classList.toggle('active',lane==='right');
   }
   function setSigned(next){ signed=next; $$('.sign-btn').forEach(b=>b.classList.toggle('active',String(next)===b.dataset.sign)); }
-  function normalizeRarity(x){ return ['four','three','two'].includes(x.rarity) ? x.rarity : rarityForCard(x.card); }
+  function normalizeRarity(x){ return ['four','three','two'].includes(x.rarity) ? x.rarity : rarityForCard(x.card,{}); }
   function isSignedRecord(x){ return x.signed === true || x.rarity === 'sign'; }
   function isNormalRecord(x){ return normalizeRarity(x) !== 'four' && !isSignedRecord(x); }
 
@@ -1060,7 +1065,7 @@
     for(let n=1;n<=6;n++)$('#waveSelect').add(new Option('第 '+n+' 彈',String(n)));
     for(const [id,key] of [['#seasonSelect','season'],['#waveSelect','wave'],['#editionSelect','edition']]){
       $(id).value=String(category[key]||'');
-      $(id).addEventListener('change',()=>{category[key]=$(id).value;save(STORE_CATEGORY,category);});
+      $(id).addEventListener('change',()=>{category[key]=$(id).value;save(STORE_CATEGORY,category);renderCards();saveDraft();});
     }
   }
   function refreshPlayDateFromDevice(){
@@ -1203,7 +1208,7 @@
       if(!original||original.card!==entry.card||original.lane!==entry.lane||isSignedRecord(original)!==isSignedRecord(entry))
         throw new Error('雲端卡片已改變，請先同步再編輯');
       const changed=remote.records.map(x=>({...x}));
-      changed[index]={...changed[index],card,lane:laneNew,signed:signedNew,rarity:rarityForCard(card)};
+      changed[index]={...changed[index],card,lane:laneNew,signed:signedNew,rarity:rarityForCard(card,remote)};
       cloudStatus('備份並修改雲端第 '+(index+1)+' 張卡…');
       await writeCloud({action:'updateCards',id,changes:{records:changed,expectedSyncTime:remote.syncTime||''}});
       let verified=null;
