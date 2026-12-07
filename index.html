@@ -477,8 +477,8 @@
   const rarityBadge = r => r === 'four' ? '4★' : r === 'three' ? '3★' : '2★';
   const rarityEmoji = r => r === 'four' ? '⭐' : '';
   const laneLabel = l => l === 'left' ? '左' : '右';
-  const FRONTEND_VERSION = '2.1.7';
-  const EXPECTED_BACKEND_SCHEMA = 8;
+  const FRONTEND_VERSION = '2.2.0';
+  const EXPECTED_BACKEND_SCHEMA = 9;
   const STORE_HISTORY = 'cardDropTracker.history.v1';
   const STORE_DRAFT = 'cardDropTracker.draft.v1';
   const STORE_CLOUD = 'cardDropTracker.cloudConfig.v1';
@@ -654,7 +654,7 @@
     $('#playLocationInput').value=playLocation;
     draftRevision=String(remote.revision);draftReady=true;draftConflict=false;draftDirty=false;
     save(STORE_DRAFT,{...draftPayload(),cloudRevision:draftRevision});
-    renderCards();renderCurrent();draftStatus('✓ 已載入雲端草稿（'+records.length+' 張）');
+    records=classifiedCards(records,category);renderCards();renderCurrent();draftStatus('✓ 已載入雲端草稿（'+records.length+' 張）');
   }
   async function loadDraftFromCloud(){
     if(cloudBusy||draftSaving){toast('請稍後再試');return;}
@@ -793,7 +793,7 @@
     const grid=$('#cardsGrid'); grid.innerHTML='';
     const rule=starRule(category);
     const ranges=kind=>{const groups=[];for(let n=1;n<=56;n++){if(rarityForCard(n)!==kind)continue;const last=groups[groups.length-1];if(last&&last[1]===n-1)last[1]=n;else groups.push([n,n]);}return groups.map(([a,b])=>a===b?pad(a):pad(a)+'–'+pad(b)).join('、');};
-    $('#starRuleTip').textContent='星等依季別、彈別及卡號自動判定：'+ranges('four')+' 四星、'+ranges('three')+' 三星、'+ranges('two')+' 二星。';
+    $('#starRuleTip').textContent='星等依季別、彈別及卡號自動判定：'+ranges('four')+' 四星、'+ranges('three')+' 三星、'+ranges('two')+' 二星。'+(category.season&&category.wave&&!(String(category.season)==='1'&&Number(category.wave)<=6)&&!STAR_RULES[category.season+':'+category.wave]?' ⚠ 此彈星等尚未確認，暫用預設規則。':'');
     for(let i=1;i<=56;i++){
       const id=pad(i); const r=rarityForCard(id);
       const b=document.createElement('button');
@@ -805,6 +805,7 @@
   }
 
   function addRecord(card){
+    if(!category.season||!category.wave||!category.edition){toast('請先選擇季數、彈數和版本');return;}
     const rarity = signed ? 'four' : rarityForCard(card);
     const laneAtDrop=lane;
     const before=trackIntervals(records).state[laneAtDrop].normal;
@@ -862,6 +863,7 @@
     lane=next; $('#leftLane').classList.toggle('active',lane==='left'); $('#rightLane').classList.toggle('active',lane==='right');
   }
   function setSigned(next){ signed=next; $$('.sign-btn').forEach(b=>b.classList.toggle('active',String(next)===b.dataset.sign)); }
+  function classifiedCards(list,c){return list.map(x=>({...x,signed:isSignedRecord(x),rarity:isSignedRecord(x)?'four':c?.season&&c?.wave?rarityForCard(x.card,c):normalizeRarity(x)}));}
   function normalizeRarity(x){ return isSignedRecord(x) ? 'four' : ['four','three','two'].includes(x.rarity) ? x.rarity : rarityForCard(x.card,{}); }
   function isSignedRecord(x){ return x.signed === true || x.rarity === 'sign'; }
   function isNormalRecord(x){ return normalizeRarity(x) !== 'four' && !isSignedRecord(x); }
@@ -961,7 +963,6 @@
   function fillLog(container, list){
     container.innerHTML='';
     const {byIndex}=fourStarTracking(list);
-    const specials=specialDropEvents(list);
     list.forEach((x,i)=>{
       const r=normalizeRarity(x);
       const row=document.createElement('div'); row.className=`log-row${r==='four'?' four-hit':''}${isSignedRecord(x)?' signed-hit':''}`;
@@ -972,13 +973,6 @@
         const note=document.createElement('div'); note.className='four-note';
         const cards=event.normalCardsBefore?.length ? `｜${event.normalCardsBefore.join(' → ')}` : '';
         note.textContent=`${isSignedRecord(x)?'四星簽卡':'四星掉卡'}｜${laneLabel(x.lane)}道前面掉了 ${event.normalBefore} 張普卡${cards}`;
-        row.appendChild(note);
-      }
-      const signedInterval=specials.find(e=>e.index===i&&e.kind==='signed');
-      if(signedInterval){
-        const note=document.createElement('div');
-        note.className='four-note';
-        note.textContent='簽卡掉落｜'+laneLabel(x.lane)+'道前面 '+signedInterval.count+' 張普卡';
         row.appendChild(note);
       }
       container.appendChild(row);
@@ -1018,7 +1012,7 @@
   function renderHistory(){
     const box=$('#historyList');box.innerHTML='';
     const season=$('#historySeason').value,wave=$('#historyWave').value,edition=$('#historyEdition').value;
-    const filtered=history.filter(s=>(!season||String(s.season)===season)&&(!wave||String(s.wave)===wave)&&(!edition||s.edition===edition));
+    const filtered=history.filter(s=>(!season||String(s.season)===season)&&(!wave||String(s.wave)===wave)&&(!edition||s.edition===edition)).map(s=>({...s,records:classifiedCards(s.records,s)}));
     if(!filtered.length){box.innerHTML='<span class="empty">沒有符合條件的歷史紀錄。</span>';return;}
     // Compact overview for the currently selected filters.
     const tally=filtered.reduce((acc,session)=>{
@@ -1043,7 +1037,7 @@
   function openHistory(id){
     const s=history.find(x=>x.id===id); if(!s) return; selectedHistoryId=id;
     $('#historyMeta').textContent=`${fullText(new Date(s.startedAt))} ～ ${fullText(new Date(s.endedAt))}・共 ${s.records.length} 張｜${categoryLabel(s)}｜${playDateLabel(s)}｜${s.playLocation||'未填地點'}`;
-    fillFourEvents($('#historyFourEvents'),s.records); fillLog($('#historyLog'),s.records); $('#historyLaneSummary').innerHTML=laneSummaryHtml(s.records); $('#historyOverlay').classList.add('show');
+    const cards=classifiedCards(s.records,s);fillFourEvents($('#historyFourEvents'),cards); fillLog($('#historyLog'),cards); $('#historyLaneSummary').innerHTML=laneSummaryHtml(cards); $('#historyOverlay').classList.add('show');
   }
 
   function exportText(list=records){
@@ -1067,7 +1061,7 @@
     for(let n=1;n<=6;n++)$('#waveSelect').add(new Option('第 '+n+' 彈',String(n)));
     for(const [id,key] of [['#seasonSelect','season'],['#waveSelect','wave'],['#editionSelect','edition']]){
       $(id).value=String(category[key]||'');
-      $(id).addEventListener('change',()=>{category[key]=$(id).value;save(STORE_CATEGORY,category);renderCards();saveDraft();});
+      $(id).addEventListener('change',()=>{const next=$(id).value;if(records.length&&next!==String(category[key]||'')){if(!next||!confirm('本局已有卡片，變更分類將重新判定本局全部卡片星等，確定變更？')){$(id).value=String(category[key]||'');return;}}category[key]=next;records=classifiedCards(records,category);save(STORE_CATEGORY,category);renderCards();renderCurrent();saveDraft();});
     }
   }
   function refreshPlayDateFromDevice(){
@@ -1209,7 +1203,7 @@
       const original=remote.records[index];
       if(!original||original.card!==entry.card||original.lane!==entry.lane||isSignedRecord(original)!==isSignedRecord(entry))
         throw new Error('雲端卡片已改變，請先同步再編輯');
-      const changed=remote.records.map(x=>({...x}));
+      const changed=classifiedCards(remote.records,remote);
       changed[index]={...changed[index],card,lane:laneNew,signed:signedNew,rarity:signedNew ? 'four' : rarityForCard(card,remote)};
       cloudStatus('備份並修改雲端第 '+(index+1)+' 張卡…');
       await writeCloud({action:'updateCards',id,changes:{records:changed,expectedSyncTime:remote.syncTime||''}});
@@ -1339,7 +1333,7 @@
   $('#loadDraftCloudBtn').addEventListener('click',loadDraftFromCloud);
   [$('#resultOverlay'),$('#historyOverlay')].forEach(ov=>ov.addEventListener('click',e=>{if(e.target===ov)ov.classList.remove('show')}));
 
-  renderCards(); renderCurrent(); renderHistory(); saveDraft();
+  records=classifiedCards(records,category);renderCards(); renderCurrent(); renderHistory(); saveDraft();
   if(cloudReady()){cloudStatus('連線 Google Sheets 中…');syncCloud();}
   let lastReturnSync=Date.now();
   document.addEventListener('visibilitychange',()=>{
