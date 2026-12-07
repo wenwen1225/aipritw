@@ -475,7 +475,7 @@
   const rarityBadge = r => r === 'four' ? '4★' : r === 'three' ? '3★' : '2★';
   const rarityEmoji = r => r === 'four' ? '⭐' : '';
   const laneLabel = l => l === 'left' ? '左' : '右';
-  const FRONTEND_VERSION = '2.1.5';
+  const FRONTEND_VERSION = '2.1.6';
   const EXPECTED_BACKEND_SCHEMA = 8;
   const STORE_HISTORY = 'cardDropTracker.history.v1';
   const STORE_DRAFT = 'cardDropTracker.draft.v1';
@@ -803,7 +803,7 @@
   }
 
   function addRecord(card){
-    const rarity = rarityForCard(card);
+    const rarity = signed ? 'four' : rarityForCard(card);
     const laneAtDrop=lane;
     const before=trackIntervals(records).state[laneAtDrop].normal;
     records.push({card,lane:laneAtDrop,rarity,signed,time:new Date().toISOString()});
@@ -813,7 +813,7 @@
     renderCurrent();
     if(rarity==='four'){
       if(navigator.vibrate) navigator.vibrate([80,45,80]);
-      toast(`✨ ${laneLabel(laneAtDrop)}道 ${card} 四星！前面 ${before} 張普卡`);
+      toast(`✨ ${laneLabel(laneAtDrop)}道 ${card} ${wasSigned?'四星簽卡':'四星'}！前面 ${before} 張普卡`);
     }else{
       if(navigator.vibrate) navigator.vibrate(18);
       toast(`${laneLabel(laneAtDrop)}道 ${card} ${rarityLabel(rarity)}${wasSigned ? ' ✍️簽卡' : ''} 已記錄`);
@@ -853,14 +853,14 @@
     const input=value.trim().match(/^(\d{1,3})\s*(左|右)(?:\s*(簽))?$/);
     if(!input||Number(input[1])<1||Number(input[1])>56){toast('格式錯誤，請輸入如 035 左 或 017 右 簽');return;}
     const card=pad(Number(input[1]));
-    records[index]={...entry,card,lane:input[2]==='左'?'left':'right',signed:!!input[3],rarity:rarityForCard(card)};
+    records[index]={...entry,card,lane:input[2]==='左'?'left':'right',signed:!!input[3],rarity:input[3] ? 'four' : rarityForCard(card)};
     saveDraft();renderCurrent();toast('第 '+(index+1)+' 張已修正');
   }
   function setLane(next){
     lane=next; $('#leftLane').classList.toggle('active',lane==='left'); $('#rightLane').classList.toggle('active',lane==='right');
   }
   function setSigned(next){ signed=next; $$('.sign-btn').forEach(b=>b.classList.toggle('active',String(next)===b.dataset.sign)); }
-  function normalizeRarity(x){ return ['four','three','two'].includes(x.rarity) ? x.rarity : rarityForCard(x.card,{}); }
+  function normalizeRarity(x){ return isSignedRecord(x) ? 'four' : ['four','three','two'].includes(x.rarity) ? x.rarity : rarityForCard(x.card,{}); }
   function isSignedRecord(x){ return x.signed === true || x.rarity === 'sign'; }
   function isNormalRecord(x){ return normalizeRarity(x) !== 'four' && !isSignedRecord(x); }
 
@@ -1208,7 +1208,7 @@
       if(!original||original.card!==entry.card||original.lane!==entry.lane||isSignedRecord(original)!==isSignedRecord(entry))
         throw new Error('雲端卡片已改變，請先同步再編輯');
       const changed=remote.records.map(x=>({...x}));
-      changed[index]={...changed[index],card,lane:laneNew,signed:signedNew,rarity:rarityForCard(card,remote)};
+      changed[index]={...changed[index],card,lane:laneNew,signed:signedNew,rarity:signedNew ? 'four' : rarityForCard(card,remote)};
       cloudStatus('備份並修改雲端第 '+(index+1)+' 張卡…');
       await writeCloud({action:'updateCards',id,changes:{records:changed,expectedSyncTime:remote.syncTime||''}});
       let verified=null;
