@@ -78,6 +78,8 @@
     .history-item{border:1px solid var(--line);border-radius:14px;padding:10px;background:#fff}
     .history-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
     .history-head b{font-size:14px}.history-head span{font-size:11px;color:var(--muted)}
+    .signed-hit{background:#fce7f3!important;border:2px solid #d35a91!important;color:#9d245d!important;border-radius:12px}
+    .signed-tag{display:inline-block;background:#fce7f3;color:#9d245d;border:1px solid #e6a2c3;border-radius:8px;padding:2px 6px;font-weight:800}
     .history-summary{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.5}
     .text-btn{border:0;background:transparent;color:var(--purple);font-weight:800;padding:5px}
     .footer-bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,245,248,.95);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));z-index:20}
@@ -475,7 +477,7 @@
   const rarityBadge = r => r === 'four' ? '4★' : r === 'three' ? '3★' : '2★';
   const rarityEmoji = r => r === 'four' ? '⭐' : '';
   const laneLabel = l => l === 'left' ? '左' : '右';
-  const FRONTEND_VERSION = '2.1.6';
+  const FRONTEND_VERSION = '2.1.7';
   const EXPECTED_BACKEND_SCHEMA = 8;
   const STORE_HISTORY = 'cardDropTracker.history.v1';
   const STORE_DRAFT = 'cardDropTracker.draft.v1';
@@ -836,10 +838,10 @@
     if(!records.length){ recent.innerHTML='<span class="empty">還沒有紀錄</span>'; return; }
     records.slice(-8).reverse().forEach((x,idx)=>{
       const c=document.createElement('button');const r=normalizeRarity(x);const index=records.length-1-idx;
-      c.type='button';c.className=`chip ${x.lane}${r==='four'?' four-hit':''}`;
+      c.type='button';c.className=`chip ${x.lane}${r==='four'?' four-hit':''}${isSignedRecord(x)?' signed-hit':''}`;
       c.style.cursor='pointer';
       c.title='點選即可修正這張卡';c.setAttribute('aria-label','修正第 '+(index+1)+' 張卡');
-      c.textContent=`${records.length-idx}. ${r==='four'?'✨ ':''}${laneLabel(x.lane)}${x.card} ${rarityBadge(r)}${isSignedRecord(x)?'✍️':''}`;
+      c.textContent=`${records.length-idx}. ${r==='four'?'✨ ':''}${laneLabel(x.lane)}${x.card} ${rarityBadge(r)}${isSignedRecord(x)?' ✍️ 簽卡':''}`;
       c.addEventListener('click',()=>editRecentRecord(index));
       recent.appendChild(c);
     });
@@ -876,8 +878,7 @@
         const event={index,card:r.card,lane:r.lane,normalBefore:lane.normal,
           normalCardsBefore:[...lane.cards],signed,kind:four&&signed?'both':four?'four':'signed',time:r.time};
         lane.events.push(event);byIndex.set(index,event);
-        if(four)events.push({...event,kind:'four',count:event.normalBefore});
-        if(signed)events.push({...event,kind:'signed',count:event.normalBefore});
+        events.push({...event,kind:signed?'signed':'four',count:event.normalBefore});
         lane.normal=0;lane.cards=[];
       }else{
         lane.normal++;lane.cards.push(r.card);
@@ -920,7 +921,7 @@
     }
     laneState.events.forEach((e,idx)=>{
       const div=document.createElement('div');
-      div.className='four-track-history-item';
+      div.className='four-track-history-item'+(e.signed?' signed-hit':'');
       const cards=e.normalCardsBefore?.length
         ? `<div style="margin-top:4px;color:var(--muted)">普卡：${e.normalCardsBefore.join(' → ')}</div>`
         : '';
@@ -934,9 +935,9 @@
     const events=specialDropEvents(list);
     if(!events.length){container.innerHTML='<span class="empty">這局沒有四星或簽卡紀錄。</span>';return;}
     events.forEach(e=>{
-      const div=document.createElement('div');div.className='four-event';
+      const div=document.createElement('div');div.className='four-event'+(e.signed?' signed-hit':'');
       const title=document.createElement('b');
-      title.textContent=(e.kind==='four'?'✨ 四星':'✍️ 簽卡')+'｜'+laneLabel(e.lane)+'道 '+e.card;
+      title.textContent=(e.kind==='four'?'✨ 四星':'✍️ 四星簽卡')+'｜'+laneLabel(e.lane)+'道 '+e.card;
       div.appendChild(title);
       div.appendChild(document.createTextNode('｜前面 '+e.count+' 張普卡'));
       container.appendChild(div);
@@ -963,14 +964,14 @@
     const specials=specialDropEvents(list);
     list.forEach((x,i)=>{
       const r=normalizeRarity(x);
-      const row=document.createElement('div'); row.className=`log-row${r==='four'?' four-hit':''}`;
+      const row=document.createElement('div'); row.className=`log-row${r==='four'?' four-hit':''}${isSignedRecord(x)?' signed-hit':''}`;
       const t=new Date(x.time);
-      row.innerHTML=`<b>#${i+1}</b><span class="pill ${x.lane==='left'?'l':'r'}">${laneLabel(x.lane)}道</span><b>${r==='four'?'✨ ':''}${x.card} ${rarityBadge(r)}${isSignedRecord(x)?' ✍️':''}</b><span>${t.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</span>`;
+      row.innerHTML=`<b>#${i+1}</b><span class="pill ${x.lane==='left'?'l':'r'}">${laneLabel(x.lane)}道</span><b>${r==='four'?'✨ ':''}${x.card} ${rarityBadge(r)}${isSignedRecord(x)?' <span class="signed-tag">✍️ 簽卡</span>':''}</b><span>${t.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</span>`;
       if(r==='four'){
         const event=byIndex.get(i);
         const note=document.createElement('div'); note.className='four-note';
         const cards=event.normalCardsBefore?.length ? `｜${event.normalCardsBefore.join(' → ')}` : '';
-        note.textContent=`四星掉卡｜${laneLabel(x.lane)}道前面掉了 ${event.normalBefore} 張普卡${cards}`;
+        note.textContent=`${isSignedRecord(x)?'四星簽卡':'四星掉卡'}｜${laneLabel(x.lane)}道前面掉了 ${event.normalBefore} 張普卡${cards}`;
         row.appendChild(note);
       }
       const signedInterval=specials.find(e=>e.index===i&&e.kind==='signed');
@@ -1028,12 +1029,13 @@
     const overview=document.createElement('div');
     overview.className='history-summary';
     overview.style.margin='0 0 9px';
-    overview.textContent=filtered.length+' 局｜'+tally.cards+' 張｜✨四星 '+tally.four+' 張｜✍️簽卡 '+tally.signed+' 張';
+    overview.textContent=filtered.length+' 局｜'+tally.cards+' 張｜✨四星 '+tally.four+' 張（含簽卡）｜';
+    const signedTotal=document.createElement('span');signedTotal.className=tally.signed?'signed-tag':'';signedTotal.textContent='✍️ 簽卡 '+tally.signed+' 張';overview.appendChild(signedTotal);
     box.appendChild(overview);
     filtered.slice(0,30).forEach(s=>{
       const rare=s.records.filter(isSignedRecord).length;
       const item=document.createElement('div'); item.className='history-item';
-      item.innerHTML=`<div class="history-head"><b>${escapeHtml_(s.playLocation||"未填地點")}・${shortPlayDateLabel(s)}・${s.records.length} 張</b><button class="text-btn">查看</button></div><div class="history-summary">${categoryLabel(s)}｜左 ${s.records.filter(x=>x.lane==='left').length}｜右 ${s.records.filter(x=>x.lane==='right').length}｜簽卡 ${rare}｜✨四星 ${s.records.filter(x=>normalizeRarity(x)==='four').length}</div>`;
+      item.innerHTML=`<div class="history-head"><b>${escapeHtml_(s.playLocation||"未填地點")}・${shortPlayDateLabel(s)}・${s.records.length} 張</b><button class="text-btn">查看</button></div><div class="history-summary">${categoryLabel(s)}｜左 ${s.records.filter(x=>x.lane==='left').length}｜右 ${s.records.filter(x=>x.lane==='right').length}｜${rare?`<span class="signed-tag">✍️ 簽卡 ${rare}</span>`:'簽卡 0'}｜✨四星 ${s.records.filter(x=>normalizeRarity(x)==='four').length}</div>`;
       item.querySelector('button').addEventListener('click',()=>openHistory(s.id)); box.appendChild(item);
     });
   }
